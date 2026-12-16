@@ -79,7 +79,7 @@ def patch_upgrades(p: str) -> None:
     replace_once(
         p,
         'const WEIGHT := {"plating": 1.3, "engine": 1.2, "radiator": 1.15, "tank": 1.1}\n',
-        'const WEIGHT := {"plating": 1.3, "engine": 1.2, "radiator": 1.15, "tank": 1.1, "crotchshot": 4.0}\n',
+        'const WEIGHT := {"plating": 1.3, "engine": 1.2, "radiator": 1.15, "tank": 1.1, "crotchshot": 1.5}\n',
         "upgrades WEIGHT crotchshot",
     )
 
