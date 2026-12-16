@@ -300,6 +300,15 @@ def patch_audio(p: str) -> None:
 def patch_hud(p: str) -> None:
     replace_once(
         p,
+        'func _ready() -> void:\n\tlayer = 20\n',
+        'func _ready() -> void:\n\tlayer = 20\n'
+        '\tvar crotch_cfg = load("res://src/crotch_shots.gd")\n'
+        '\tif crotch_cfg != null:\n'
+        '\t\tcrotch_cfg.ensure_config()\n',
+        "hud crotch config ensure",
+    )
+    replace_once(
+        p,
         'var _alerts: Array = []\nvar _alert_n := 0\nvar _popups: Array = []\n',
         'var _alerts: Array = []\nvar _alert_n := 0\n'
         'var _crotch_age := -1.0\n'

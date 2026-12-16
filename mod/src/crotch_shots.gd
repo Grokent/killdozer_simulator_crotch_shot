@@ -16,6 +16,9 @@ Tiers follow the extracted Unreal Tournament CrotchShot v1.00 mutator rules:
   * any other count    -> CROTCH SHOT  (sound: crotch_shot)
   * 3 in the window    -> CROTCH MASTER (sound: crotch_master)
   * 5 in the window    -> CROTCH DOMINATION (sound: crotch_domination)
+
+XP rewards are opt-in via `user://crotchshot.cfg` (`grant_xp = true`); by default
+the mod only supplies callouts, banners, counters and achievements.
 """
 const RunStats := preload("res://src/game/run_stats.gd")
 const Audio := preload("res://src/audio.gd")
@@ -23,6 +26,7 @@ const Audio := preload("res://src/audio.gd")
 const WINDOW := 4.0
 const MASTER_COUNT := 3
 const DOMINATION_COUNT := 5
+const CONFIG_PATH := "user://crotchshot.cfg"
 
 const XP_SHOT := 25.0
 const XP_MASTER := 150.0
@@ -42,12 +46,64 @@ const COLOR_DOMINATION := Color(1.0, 0.22, 0.15)
 static var count := 0
 static var last_msec := -1
 static var last_at := Vector2.INF
+static var _config_loaded := false
+static var _config_grant_xp := false
 
 
 static func reset() -> void:
 	count = 0
 	last_msec = -1
 	last_at = Vector2.INF
+
+
+static func config_path() -> String:
+	var override := OS.get_environment("KD_CROTCHSHOT_CONFIG")
+	if override != "":
+		return override
+	return CONFIG_PATH
+
+
+static func reload_config() -> void:
+	_config_loaded = false
+	_config_grant_xp = false
+
+
+static func ensure_config() -> bool:
+	return grant_xp()
+
+
+static func grant_xp() -> bool:
+	if not _config_loaded:
+		_load_config()
+	return _config_grant_xp
+
+
+static func _load_config() -> void:
+	_config_loaded = true
+	_config_grant_xp = false
+	var path := config_path()
+	if not FileAccess.file_exists(path):
+		_write_default_config(path)
+		return
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		push_warning("[crotch_shots] could not read %s; XP stays disabled" % path)
+		return
+	_config_grant_xp = bool(cfg.get_value("options", "grant_xp", false))
+
+
+static func _write_default_config(path: String) -> void:
+	var global := ProjectSettings.globalize_path(path)
+	var folder := global.get_base_dir()
+	if folder != "" and not DirAccess.dir_exists_absolute(folder):
+		DirAccess.make_dir_recursive_absolute(folder)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		push_warning("[crotch_shots] could not create %s; XP stays disabled" % path)
+		return
+	f.store_string("; Killdozer Simulator - Crotch Shot options\n; Set grant_xp = true to award bonus XP for crotch shot kills and kill streaks.\n[options]\n\ngrant_xp = false\n")
+	f.close()
+	print("[crotch_shots] created default config at %s (grant_xp = false)" % global)
 
 
 static func window_ms() -> int:
@@ -145,16 +201,23 @@ static func xp_for(chain_count: int) -> float:
 
 
 static func _alert_text(chain_count: int, title: String, xp: float) -> String:
+	var xp_text := ("  +%d XP" % int(round(xp))) if xp > 0.0 else ""
 	if chain_count == MASTER_COUNT:
-		return "%s  \u00d73  +%d XP" % [title, int(round(xp))]
+		return "%s  ×3%s" % [title, xp_text]
 	if chain_count == DOMINATION_COUNT:
-		return "%s  \u00d75  +%d XP" % [title, int(round(xp))]
+		return "%s  ×5%s" % [title, xp_text]
 	if chain_count >= 2:
-		return "%s  MULTIKILL  +%d XP" % [title, int(round(xp))]
-	return "%s  +%d XP" % [title, int(round(xp))]
+		return "%s  MULTIKILL%s" % [title, xp_text]
+	return "%s%s" % [title, xp_text]
 
 
 static func _banner_sub(chain_count: int, xp: float) -> String:
+	if xp <= 0.0:
+		if chain_count == MASTER_COUNT:
+			return "3 CROTCH SHOTS"
+		if chain_count == DOMINATION_COUNT:
+			return "5 CROTCH SHOTS"
+		return "MULTIKILL"
 	if chain_count == MASTER_COUNT:
 		return "3 CROTCH SHOTS  +%d XP" % int(round(xp))
 	if chain_count == DOMINATION_COUNT:
@@ -191,15 +254,16 @@ static func register_hit(p, at: Vector2, killed: bool, game = null, now_ms := -1
 	last_msec = now
 	last_at = at
 
-	var xp := xp_for(count)
+	var xp := xp_for(count) if grant_xp() else 0.0
 	var title := tier_title(count)
 	var sound := tier_sound(count)
 	var color := tier_color(count)
 	var milestone := is_milestone(count)
 	var multi := is_multikill(count)
 
-	# Stats: every crotch shot counts toward the total and pays bonus XP; the
-	# Crotch Master / Crotch Domination milestones also bump their own counters.
+	# Stats: every crotch shot counts toward the total; XP is only granted when
+	# enabled in the mod config (off by default). The Crotch Master / Crotch
+	# Domination milestones also bump their own counters.
 	RunStats.event("crotchshot", at, 1.0, xp)
 	if count == MASTER_COUNT:
 		RunStats.add("crotch_master", 1.0, at)
@@ -242,7 +306,8 @@ static func register_hit(p, at: Vector2, killed: bool, game = null, now_ms := -1
 			hud.call("crotch_banner", title, _banner_sub(count, xp), color, banner_seconds)
 
 	# Small console trace mirrors the other mod's telemetry style.
-	print("[crotch_shots] %s chain=%d +%d XP" % [title, count, int(round(xp))])
+	var xp_trace := " +%d XP" % int(round(xp)) if xp > 0.0 else ""
+	print("[crotch_shots] %s chain=%d%s" % [title, count, xp_trace])
 
 	return {
 		"count": count,
