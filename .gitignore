@@ -1,0 +1,6 @@
+extracted_game/
+build_game_crotchshot/
+dist/
+__pycache__/
+*.py[cod]
+*.kdp
