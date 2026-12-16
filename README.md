@@ -1,14 +1,16 @@
 ![Crotch Shot banner](docs/images/crotchshot-banner.webp)
 
-# Crotch Shot (v1.2.1)
+# Crotch Shot (v1.3.0)
 
 A Godot-native sideload mod for **KILLDOZER SIMULATOR**.
 
 ## What it does
 
-- Adds a selectable **CROTCH SHOT** weapon upgrade to the normal level-up draft.
-- Crotch hits from the player's turret bullets and laser ignore 75% of NPC body
-  armor. Non-lethal crotch hits still get the bonus.
+- Adds a **CROTCH SHOT** weapon upgrade to the normal level-up draft and the
+  garage armory. Buy it once, then select it as one of your 6 starting perks.
+- Crotch hits from the player's turret bullets, lasers and arc weapons count
+  for the perk. Bullet and laser hits ignore 75% of NPC body armor; non-lethal
+  crotch hits still get the bonus.
 - Lethal crotch shots chain within 4 seconds for bonus XP, announcer callouts, and
   multikill banners.
 - Tracks three achievements and a **Crotch shots** casualty count on the incident

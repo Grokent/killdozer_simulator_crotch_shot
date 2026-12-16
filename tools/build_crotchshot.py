@@ -27,9 +27,12 @@ DEFAULT_OUT = os.path.join(ROOT, "dist", "crotchshot.kdp")
 
 EXPECTED_CHANGED = {
     "res://src/game/upgrades.gd",
+    "res://src/game/garage.gd",
+    "res://src/game/card_code.gd",
     "res://src/game/upgrade_icons.gd",
     "res://src/game/spikes.gd",
     "res://src/game/lasers.gd",
+    "res://src/game/arcs.gd",
     "res://src/game/run_stats.gd",
     "res://src/audio.gd",
     "res://src/game/hud.gd",

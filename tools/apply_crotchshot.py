@@ -2,12 +2,12 @@
 """Build the Crotch Shot perk mod project from the pristine extracted game.
 
 Copies extracted_game/ -> build_game_crotchshot/, applies the Crotch Shot
-patches (selectable rule perk, armor-ignore hit hooks in bullet/laser weapons,
-multikill chain manager, HUD banner/alerts, run stats, achievements, incident
-report line, announcer audio events) and installs the three original announcer
-OGG clips converted unchanged from the mod author's supplied MP3 takes.  The
-result is a complete runnable Godot project and the input for
-tools/build_crotchshot.py.
+patches (selectable rule perk, garage armory purchase and starting-card
+support, armor-ignore hit hooks in bullet/laser/arc weapons, multikill chain
+manager, HUD banner/alerts, run stats, achievements, incident report line,
+announcer audio events) and installs the three original announcer OGG clips
+converted unchanged from the mod author's supplied MP3 takes.  The result is a
+complete runnable Godot project and the input for tools/build_crotchshot.py.
 """
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def patch_upgrades(p: str) -> None:
     replace_once(
         p,
         'const WEIGHT := {"plating": 1.3, "engine": 1.2, "radiator": 1.15, "tank": 1.1}\n',
-        'const WEIGHT := {"plating": 1.3, "engine": 1.2, "radiator": 1.15, "tank": 1.1, "crotchshot": 1.5}\n',
+        'const WEIGHT := {"plating": 1.3, "engine": 1.2, "radiator": 1.15, "tank": 1.1, "crotchshot": 4.0}\n',
         "upgrades WEIGHT crotchshot",
     )
 
@@ -168,7 +168,7 @@ def patch_lasers(p: str) -> None:
         '\t\t\tvar dmg := float(def["damage"]) * k * float(arm[clampi(int(p.armor), 0, arm.size() - 1)])\n',
         '\t\t\tvar armor_mult: float = float(arm[clampi(int(p.armor), 0, arm.size() - 1)])\n'
         '\t\t\tvar crotch := false\n'
-        '\t\t\tif alive and by == "laser":\n'
+        '\t\t\tif alive and (by == "laser" or by == "lasers" or by == "lasersentry"):\n'
         '\t\t\t\tvar ignore := float(mods.get("crotchshot", 0.0))\n'
         '\t\t\t\tvar ldir := (at - from).normalized() if at.distance_to(from) > 0.01 else Vector2.ZERO\n'
         '\t\t\t\tif ignore > 0.0 and CrotchShots.is_crotch_hit(p, at, ldir):\n'
@@ -188,6 +188,67 @@ def patch_lasers(p: str) -> None:
         '\t\t\tif crotch:\n'
         '\t\t\t\tCrotchShots.register_hit(p, at, killed)\n',
         "lasers _burn crotch register",
+    )
+
+
+def patch_garage(p: str) -> None:
+    replace_once(
+        p,
+        '\t"incendiary": 66, "hot_blade": 66, "chain": 66, "hardpoint": 66,\n',
+        '\t"incendiary": 66, "hot_blade": 66, "chain": 66, "hardpoint": 66, "crotchshot": 66,\n',
+        "garage LOCKED crotchshot",
+    )
+
+
+def patch_card_code(p: str) -> None:
+    replace_once(
+        p,
+        '\t\t"mk2", "mk3", "mk4", "mk5", "mk6"]\n',
+        '\t\t"mk2", "mk3", "mk4", "mk5", "mk6", "crotchshot"]\n',
+        "card_code START_CARDS crotchshot",
+    )
+    replace_once(
+        p,
+        '\t\tif at >= START_MK:\n'
+        '\t\t\tn += at - START_MK + 1\n',
+        '\t\tif at >= START_MK and id.begins_with("mk"):\n'
+        '\t\t\tn += at - START_MK + 1\n',
+        "card_code starts_cards non-mk start card",
+    )
+
+
+def patch_arcs(p: str) -> None:
+    replace_once(
+        p,
+        'const Spikes := preload("res://src/game/spikes.gd")\n',
+        'const Spikes := preload("res://src/game/spikes.gd")\n'
+        'const CrotchShots := preload("res://src/crotch_shots.gd")\n',
+        "arcs CrotchShots preload",
+    )
+    replace_once(
+        p,
+        '\t\t\tvar p = t["obj"]\n'
+        '\t\t\tvar alive: bool = p.state != People.State.DEAD\n'
+        '\t\t\tif alive and float(mods.get("marksman", 0.0)) > 0.0 and (float(p.crouch) > 0.5 or float(p.speed) < 1.0):\n'
+        '\t\t\t\tdmg *= Spikes.MARKSMAN_MULT\n'
+        '\t\t\tvar killed: bool = _people.arc_hit(p, dmg, from, p.pos)\n'
+        '\n'
+        '\t\t\tvar stun := float(mods.get("static", 0.0))\n',
+        '\t\t\tvar p = t["obj"]\n'
+        '\t\t\tvar alive: bool = p.state != People.State.DEAD\n'
+        '\t\t\tif alive and float(mods.get("marksman", 0.0)) > 0.0 and (float(p.crouch) > 0.5 or float(p.speed) < 1.0):\n'
+        '\t\t\t\tdmg *= Spikes.MARKSMAN_MULT\n'
+        '\t\t\tvar crotch := false\n'
+        '\t\t\tif alive and float(mods.get("crotchshot", 0.0)) > 0.0:\n'
+        '\t\t\t\tvar arc_dir: Vector2 = (p.pos - from).normalized() if p.pos.distance_to(from) > 0.01 else Vector2.ZERO\n'
+        '\t\t\t\tif CrotchShots.is_crotch_hit(p, p.pos, arc_dir):\n'
+        '\t\t\t\t\tcrotch = true\n'
+        '\t\t\tvar killed: bool = _people.arc_hit(p, dmg, from, p.pos)\n'
+        '\t\t\tif crotch:\n'
+        '\t\t\t\tCrotchShots.register_hit(p, p.pos, killed)\n'
+        '\n'
+        '\t\t\tvar stun := float(mods.get("static", 0.0))\n',
+        "arcs _strike crotch hit",
     )
 
 
@@ -328,9 +389,12 @@ def main() -> None:
     shutil.copytree(PRISTINE, BUILD)
     # patch scripts
     patch_upgrades(os.path.join(BUILD, "src", "game", "upgrades.gd"))
+    patch_garage(os.path.join(BUILD, "src", "game", "garage.gd"))
+    patch_card_code(os.path.join(BUILD, "src", "game", "card_code.gd"))
     patch_icons(os.path.join(BUILD, "src", "game", "upgrade_icons.gd"))
     patch_spikes(os.path.join(BUILD, "src", "game", "spikes.gd"))
     patch_lasers(os.path.join(BUILD, "src", "game", "lasers.gd"))
+    patch_arcs(os.path.join(BUILD, "src", "game", "arcs.gd"))
     patch_run_stats(os.path.join(BUILD, "src", "game", "run_stats.gd"))
     patch_audio(os.path.join(BUILD, "src", "audio.gd"))
     patch_hud(os.path.join(BUILD, "src", "game", "hud.gd"))
