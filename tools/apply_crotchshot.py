@@ -3,9 +3,9 @@
 
 Copies extracted_game/ -> build_game_crotchshot/, applies the Crotch Shot
 patches (selectable rule perk, garage armory purchase and starting-card
-support, armor-ignore hit hooks in bullet/laser/arc weapons, multikill chain
-manager, HUD banner/alerts, run stats, achievements, incident report line,
-announcer audio events) and installs the three original announcer OGG clips
+support, flat-chance crotch rolls and armor-ignore hit hooks in bullet/laser/arc
+weapons, multikill chain manager, HUD banner/alerts, run stats, achievements,
+incident report line, announcer audio events) and installs the three original announcer OGG clips
 converted unchanged from the mod author's supplied MP3 takes.  The result is a
 complete runnable Godot project and the input for tools/build_crotchshot.py.
 """
@@ -72,7 +72,7 @@ def patch_upgrades(p: str) -> None:
         p,
         '\t"all_terrain": ["ALL-TERRAIN TRACKS", "drive", 3, "Wide tracks with deep cleats. Off-road slowdown -{v} on rubble, grass, dirt and mud.", "offroad", -0.2, "%"],\n}\n',
         '\t"all_terrain": ["ALL-TERRAIN TRACKS", "drive", 3, "Wide tracks with deep cleats. Off-road slowdown -{v} on rubble, grass, dirt and mud.", "offroad", -0.2, "%"],\n'
-        '\t"crotchshot": ["CROTCH SHOT", "weapon", 1, "Aim for the groin. Crotch shots ignore 75% of body armor. Chain lethal crotch shots within 4 s: 3 for CROTCH MASTER, 5 for CROTCH DOMINATION.", "crotchshot", 0.75, "r"],\n'
+        '\t"crotchshot": ["CROTCH SHOT", "weapon", 1, "Every hit has a 20% chance to be a crotch shot, ignoring 75% of body armor. Chain lethal crotch shots within 4 s: 3 for CROTCH MASTER, 5 for CROTCH DOMINATION. Every kill refreshes the timer.", "crotchshot", 0.75, "r"],\n'
         '}\n',
         "upgrades ALL crotchshot",
     )
@@ -130,9 +130,9 @@ def patch_spikes(p: str) -> None:
         '\tvar dmg := s.damage * float(s.armor[armor]) * _falloff_k(s, at)\n',
         '\tvar armor_mult: float = float(s.armor[armor])\n'
         '\tvar crotch := false\n'
-        '\tif alive and s.by == "":\n'
+        '\tif alive:\n'
         '\t\tvar ignore := _mod("crotchshot")\n'
-        '\t\tif ignore > 0.0 and CrotchShots.is_crotch_hit(p, at, s.dir):\n'
+        '\t\tif ignore > 0.0 and CrotchShots.roll_hit(p):\n'
         '\t\t\tcrotch = true\n'
         '\t\t\tarmor_mult = CrotchShots.armor_multiplier(armor_mult, ignore)\n'
         '\tvar dmg := s.damage * armor_mult * _falloff_k(s, at)\n',
@@ -170,8 +170,7 @@ def patch_lasers(p: str) -> None:
         '\t\t\tvar crotch := false\n'
         '\t\t\tif alive and (by == "laser" or by == "lasers" or by == "lasersentry"):\n'
         '\t\t\t\tvar ignore := float(mods.get("crotchshot", 0.0))\n'
-        '\t\t\t\tvar ldir := (at - from).normalized() if at.distance_to(from) > 0.01 else Vector2.ZERO\n'
-        '\t\t\t\tif ignore > 0.0 and CrotchShots.is_crotch_hit(p, at, ldir):\n'
+        '\t\t\t\tif ignore > 0.0 and CrotchShots.roll_hit(p):\n'
         '\t\t\t\t\tcrotch = true\n'
         '\t\t\t\t\tarmor_mult = CrotchShots.armor_multiplier(armor_mult, ignore)\n'
         '\t\t\tvar dmg := float(def["damage"]) * k * armor_mult\n',
@@ -240,8 +239,7 @@ def patch_arcs(p: str) -> None:
         '\t\t\t\tdmg *= Spikes.MARKSMAN_MULT\n'
         '\t\t\tvar crotch := false\n'
         '\t\t\tif alive and float(mods.get("crotchshot", 0.0)) > 0.0:\n'
-        '\t\t\t\tvar arc_dir: Vector2 = (p.pos - from).normalized() if p.pos.distance_to(from) > 0.01 else Vector2.ZERO\n'
-        '\t\t\t\tif CrotchShots.is_crotch_hit(p, p.pos, arc_dir):\n'
+        '\t\t\t\tif CrotchShots.roll_hit(p):\n'
         '\t\t\t\t\tcrotch = true\n'
         '\t\t\tvar killed: bool = _people.arc_hit(p, dmg, from, p.pos)\n'
         '\t\t\tif crotch:\n'
@@ -267,6 +265,23 @@ def patch_run_stats(p: str) -> None:
         '\t"crotch_master": 150.0,\n'
         '\t"crotch_domination": 350.0,\n',
         "run_stats XP crotchshot",
+    )
+
+
+    replace_once(
+        p,
+        'static func kill(kind: String, pos: Vector2, armed := false, as_ := "crew", by := "") -> void:\n'
+        '\tif not counting() or by == UNPAID_BY or (by == "" and kind in UNPAID_KINDS and in_unpaid_zone(pos)):\n'
+        '\t\treturn\n'
+        '\t_own = true\n',
+        'static func kill(kind: String, pos: Vector2, armed := false, as_ := "crew", by := "") -> void:\n'
+        '\tif not counting() or by == UNPAID_BY or (by == "" and kind in UNPAID_KINDS and in_unpaid_zone(pos)):\n'
+        '\t\treturn\n'
+        '\tvar crotch_shots = load("res://src/crotch_shots.gd")\n'
+        '\tif crotch_shots != null:\n'
+        '\t\tcrotch_shots.on_kill()\n'
+        '\t_own = true\n',
+        "run_stats kill crotch chain timer reset",
     )
 
 

@@ -6,20 +6,17 @@ and nubneck:
 https://unrealarchive.org/unreal-tournament/mutators/C/crotchshot-v100_0e542b26.html
 
 All state is static so patched weapon scripts can call into this class without
-having to own an extra node.  The chain tracker is a sliding time window: each
-lethal crotch shot within WINDOW seconds of the previous one extends the streak;
-letting the window lapse starts a fresh chain at 1.
+having to own an extra node.  Every damaging bullet, laser or arc hit has a flat
+chance to count as a crotch shot.  The chain tracker is a sliding time window:
+each lethal crotch shot within WINDOW seconds of the previous one extends the
+streak; every kill also refreshes the window to its full length, and letting the
+window lapse starts a fresh chain at 1.
 
 Tiers follow the extracted Unreal Tournament CrotchShot v1.00 mutator rules:
   * any other count    -> CROTCH SHOT  (sound: crotch_shot)
   * 3 in the window    -> CROTCH MASTER (sound: crotch_master)
   * 5 in the window    -> CROTCH DOMINATION (sound: crotch_domination)
-
-Original CrotchShot reset the per-player count when the player died; this mod's
-selectable perk replaces that with a time window so multikill chains reward
-sustained accurate fire against armoured NPCs.
 """
-const Body := preload("res://src/person_body.gd")
 const RunStats := preload("res://src/game/run_stats.gd")
 const Audio := preload("res://src/audio.gd")
 
@@ -35,21 +32,8 @@ const XP_DOMINATION := 350.0
 # penalty is removed, i.e. the hit multiplier is lerped 75% of the way to 1.0).
 const ARMOR_IGNORE := 0.75
 
-# Crotch hit-zone geometry, relative to the victim's hip midpoint and facing.
-# Characters are ~13-14 world units tall, hip half width ~0.7 units, and the
-# auto-aim torso point sits ~0.16 units forward of the pelvis.  The zone is a
-# tight oval centred on the pelvis so shots must pass through the body's
-# centreline rather than clipping shoulders, arms or feet.
-const CROTCH_REACH_MIN := 0.48
-const CROTCH_REACH_HIP_K := 0.92
-const CROTCH_LATERAL_MIN := 0.34
-const CROTCH_LATERAL_HIP_K := 0.72
-const CROTCH_FORWARD_MIN := 0.32
-const CROTCH_FORWARD_MAX := 0.62
-# Loose front hemisphere gate (dot of incoming shot direction with victim facing).
-# The extracted UT mutator used a trial-and-error front cone; this keeps the same
-# idea while forgiving side/front play in a top-down game.
-const FRONT_DOT_MIN := 0.1
+# Flat probability that a damaging hit on a live person counts as a crotch shot.
+const CROTCH_CHANCE := 0.20
 
 const COLOR_SHOT := Color(1.0, 0.78, 0.16)
 const COLOR_MASTER := Color(1.0, 0.55, 0.14)
@@ -90,72 +74,24 @@ static func armor_multiplier(base_mult: float, ignore: float) -> float:
 	return lerpf(base_mult, 1.0, clampf(ignore, 0.0, 1.0))
 
 
-static func _joints_of(p) -> PackedVector3Array:
-	var j = p.get("joints")
-	if j is PackedVector3Array:
-		return j
-	return PackedVector3Array()
-
-
-static func crotch_point(p) -> Vector2:
-	var j := _joints_of(p)
-	if j.size() >= Body.JOINTS:
-		var hl: Vector3 = j[Body.J.HIP_L]
-		var hr: Vector3 = j[Body.J.HIP_R]
-		return Vector2((hl.x + hr.x) * 0.5, (hl.y + hr.y) * 0.5)
-	var pos = p.get("pos")
-	return pos if pos is Vector2 else Vector2.ZERO
-
-
-static func hip_half_width(p) -> float:
-	var j := _joints_of(p)
-	if j.size() >= Body.JOINTS:
-		var hl: Vector3 = j[Body.J.HIP_L]
-		var hr: Vector3 = j[Body.J.HIP_R]
-		var w := Vector2(hl.x, hl.y).distance_to(Vector2(hr.x, hr.y)) * 0.5
-		if w > 0.01:
-			return w
-	var look = p.get("look")
-	if look is Dictionary:
-		return maxf(float((look as Dictionary).get("hip", 0.7)), 0.2)
-	return 0.7
-
-
-static func is_crotch_hit(p, at: Vector2, dir := Vector2.ZERO) -> bool:
-	"""True if an impact at `at` lands in the victim's pelvis/crotch zone.
-
-	`dir` is the projectile travel direction (shooter -> victim).  When supplied,
-	the shot must enter the victim's front hemisphere, mirroring the front-facing
-	crotch geometry of the original UT mutator.
-	"""
-	if p == null or not at.is_finite():
-		return false
-	# Ignore downed ragdolls and replay puppets.
-	if p.get("rag") != null:
-		return false
-	var pup = p.get("puppet")
-	if pup != null and int(pup) != 0:
-		return false
-	var heading = p.get("heading")
-	var fwd := Vector2.from_angle(float(heading)) if heading != null else Vector2.RIGHT
-	if dir != Vector2.ZERO and dir.length_squared() > 1e-8:
-		var incoming := -dir.normalized()
-		if incoming.dot(fwd) < FRONT_DOT_MIN:
+static func roll_hit(p = null, chance := CROTCH_CHANCE) -> bool:
+	"""Return true when this hit is randomly counted as a crotch shot."""
+	if p != null:
+		if p.get("rag") != null:
 			return false
-	var center := crotch_point(p)
-	var rel := at - center
-	var hip := hip_half_width(p)
-	var reach := maxf(CROTCH_REACH_MIN, hip * CROTCH_REACH_HIP_K)
-	if rel.length() > reach:
-		return false
-	var right := -fwd.orthogonal()
-	var lateral := absf(rel.dot(right))
-	if lateral > maxf(CROTCH_LATERAL_MIN, hip * CROTCH_LATERAL_HIP_K):
-		return false
-	var forward := rel.dot(fwd)
-	if forward < -CROTCH_FORWARD_MIN or forward > CROTCH_FORWARD_MAX:
-		return false
-	return true
+		var pup = p.get("puppet")
+		if pup != null and int(pup) != 0:
+			return false
+	return randf() < clampf(chance, 0.0, 1.0)
+
+
+static func on_kill(now_ms := -1) -> void:
+	"""Refresh an active crotch-shot chain to the full window after any kill."""
+	if count <= 0 or last_msec < 0:
+		return
+	var now := Time.get_ticks_msec() if now_ms < 0 else now_ms
+	if is_active(now):
+		last_msec = now
 
 
 static func is_multikill(chain_count: int) -> bool:
